@@ -26,7 +26,4 @@ enum {
 
 typedef unsigned short xe_vtx_idx; /* Type for vertex indices: uint16 or uint32 */
 
-static const char *XE_DEFAULT_PBR_VERT_PATH = "./assets/vert.glsl";
-static const char *XE_DEFAULT_PBR_FRAG_PATH = "./assets/frag.glsl";
-
 #endif /* XE_CONFIG_H */

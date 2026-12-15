@@ -20,14 +20,6 @@ typedef struct xe_2d_vtx {
     uint32_t color;
 } xe_2d_vtx;
 
-typedef struct xe_3d_vtx {
-    float px, py, pz;  // pos
-    float nx, ny, nz;  // normal
-    float tx, ty, tz;  // tangent
-    float bx, by, bz;  // bitangent 
-    float u, v;        // tex coords
-} xe_3d_vtx;
-
 enum xe_tex_pixfmt {
     XE_TEX_R = 0,
     XE_TEX_RG,
@@ -74,7 +66,6 @@ typedef union xe_shader_data {
 
 typedef struct xe_material {
     xe_shader_data data;
-    xe_program program;
 } xe_material;
 
 typedef struct xe_shader_sources {
@@ -117,7 +108,6 @@ typedef struct xe_draw_state {
     uint8_t blend_dst;
     uint8_t depth;
     uint8_t cull;
-    xe_program pipeline;
 } xe_draw_state;
 
 /* Batches  */
@@ -125,6 +115,7 @@ typedef struct xe_draw_batch {
     ptrdiff_t start_offset; /* in draw units */
     int batch_size;   /* in draw units */
     xe_draw_state state;
+    xe_program program;
 } xe_draw_batch;
 
 typedef struct xe_render_pass {
@@ -135,7 +126,6 @@ typedef struct xe_render_pass {
     bool clear_depth;
     bool clear_stencil;
     int first_batch; /* xe_render_queue.batch[] index */
-    int last_batch;
 } xe_render_pass;
 
 typedef struct xe_render_queue {
@@ -147,10 +137,6 @@ typedef struct xe_render_queue {
 
 typedef struct xe_renderconf {
     void *(*gl_loader)(const char *);
-    const char *vert_shader_path;
-    const char *frag_shader_path;
-    xe_draw_state default_draw_state;
-    lu_color background_color;
     lu_rect viewport;
 } xe_renderconf;
 
@@ -174,6 +160,7 @@ bool xe_render_pipeline_load(xe_program pipeline, xe_shader_sources src);
 void xe_render_pass_begin(lu_rect viewport, lu_color background,
                        bool clear_color, bool clear_depth, bool clear_stencil);
 void xe_render_pass_change_state(xe_draw_state state);
+void xe_render_pass_program_change(xe_program program);
 void xe_render_pass_add(const void *vert, size_t vert_size, const void *indices, size_t indices_size, const xe_material *material);
 void xe_render_draw(void);
 

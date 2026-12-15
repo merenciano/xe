@@ -4,11 +4,14 @@
 .cache
 .clangd
 compile_commands.json
-bin/*
-bin/assets/**.png
-bin/assets/**.atlas
-bin/assets/**.json
-!bin/assets/**.glsl
-build/
+
+# Build and package output
+/build/
+/dist/
+/out/
 cmake-**/
-out/
+
+# Project-local content: downloaded demos, never versioned. Matches any
+# assets/ folder at any depth (test/assets, examples/*/assets, ...). Only the
+# contents are ignored, so a specific asset can still be un-ignored later.
+**/assets/*

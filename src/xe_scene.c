@@ -1,6 +1,6 @@
-#include "xe_scene.h"
-#include "xe_scene_internal.h"
-#include "xe_render.h"
+#include <xe_scene.h>
+#include <xe_scene_internal.h>
+#include <xe_render.h>
 
 #include <llulu/lu_defs.h>
 #include <llulu/lu_math.h>
@@ -25,6 +25,7 @@ struct xe_graph_node {
 struct xe_graph_drawable {
     xe_scene_node node;
     xe_image img;
+    xe_pipeline pipeline;
 };
 
 struct xe_scene_node_update {
@@ -123,7 +124,6 @@ xe_drawable_draw(lu_mat4 *tr, void *draw_ctx)
     mat.data.generic.darkcolor = LU_VEC(0.0f, 0.0f, 0.0f, 1.0f);
     mat.data.generic.albedo_idx = xe_asset_image_data(node->img)->tex.idx;
     mat.data.generic.albedo_layer = (float)(xe_asset_image_data(node->img)->tex.layer);
-    mat.program = XE_PROGRAM_UNSET;
     xe_render_pass_add(QUAD_VERTICES, sizeof(QUAD_VERTICES), QUAD_INDICES, sizeof(QUAD_INDICES), &mat);
     return LU_ERR_SUCCESS;
 }
@@ -131,17 +131,29 @@ xe_drawable_draw(lu_mat4 *tr, void *draw_ctx)
 void
 xe_scene_drawable_draw_pass(void)
 {
-    int count = g_drawable_count;
+    if (!g_drawable_count) {
+        return;
+    }
+
+    const xe_pipeline pipeline = g_drawables[0].pipeline;
+    const xe_program program = xe_asset_pipeline_program(pipeline);
+    lu_err_assert(program != XE_PROGRAM_UNSET && "Drawable pipeline is not ready.");
+    xe_render_pass_program_change(program);
+
+    const int count = g_drawable_count;
     for (int i = 0; i < count; ++i) {
+        lu_err_assert(g_drawables[i].pipeline.id == pipeline.id &&
+                      "All drawables in a pass must share the same pipeline.");
         xe_drawable_draw((lu_mat4*)xe_transform_get_global(g_drawables[i].node), &g_drawables[i]);
     }
 }
 
 xe_scene_node
-xe_scene_create_drawable(xe_scene_node_desc *desc, xe_image img)
+xe_scene_create_drawable(xe_scene_node_desc *desc, xe_image img, xe_pipeline pipeline)
 {
     struct xe_graph_drawable *node = &g_drawables[g_drawable_count++];
     node->img = img;
+    node->pipeline = pipeline;
     node->node = xe_scene_create_node(desc);
     return node->node;
 }

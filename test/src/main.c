@@ -1,7 +1,6 @@
 #include "xe_platform.h"
 #include "xe_render.h"
 #include "xe_scene.h"
-#include <../src/xe_scene_internal.h>
 
 #include "xe_spine.h"
 #include "xe_nuklear.h"
@@ -89,10 +88,6 @@ int main(int argc, char **argv)
 
     if (!xe_render_init(&(xe_renderconf) {
         .gl_loader = platform.gl_loader,
-        .vert_shader_path = "./assets/vert.glsl",
-        .frag_shader_path = "./assets/frag.glsl",
-        .default_draw_state = { .blend_src = XE_BLEND_ONE, .blend_dst = XE_BLEND_ONE_MINUS_SRC_ALPHA, .clip = {0,0,0,0}, .cull = XE_CULL_BACK, .depth = XE_DEPTH_LESS, .pipeline = 0 },
-        .background_color = { .r = 1.0f, .g = 0.0f, .b = 0.0f, .a = 1.0f },
         .viewport = { .x = 0, .y = 0, platform.viewport_w, platform.viewport_h }
     })) {
         printf("Can not init graphics module.\n");
@@ -101,20 +96,20 @@ int main(int argc, char **argv)
 
     lu_timestamp timer = lu_time_get();
 
-    xe_pipeline pipeline = xe_asset_pipeline_load("./assets/vert.glsl", "./assets/frag.glsl");
-    assert(xe_asset_pipeline_data(pipeline)->asset.state != XE_ASSET_FAILED);
+    xe_pipeline pipeline = xe_pipeline_load("./assets/builtin/vert.glsl", "./assets/builtin/frag.glsl");
+    assert(xe_pipeline_ready(pipeline));
 
     xe_image tex_test[] = {
-        xe_image_load("./assets/tex_test_0.png", 0),
-        xe_image_load("./assets/tex_test_1.png", 0),
-        xe_image_load("./assets/tex_test_2.png", 0),
-        xe_image_load("./assets/default.png", 0)
+        xe_image_load("./assets/textures/tex_test_0.png", 0),
+        xe_image_load("./assets/textures/tex_test_1.png", 0),
+        xe_image_load("./assets/textures/tex_test_2.png", 0),
+        xe_image_load("./assets/builtin/default.png", 0)
     };
  
     owl_tracks owltracks;
-    xe_scene_node owl = xe_spine_create("./assets/owl-pma.atlas", "./assets/owl.json", 0.03f, "idle");
-    xe_scene_node windmill = xe_spine_create("./assets/windmill-pma.atlas", "./assets/windmill.json", 0.025f, "animation");
-    xe_scene_node coin = xe_spine_create("./assets/coin-pma.atlas", "./assets/coin-pro.json", 0.05f, "animation");
+    xe_scene_node owl = xe_spine_create("./assets/owl/owl-pma.atlas", "./assets/owl/owl.json", 0.03f, "idle", pipeline);
+    xe_scene_node windmill = xe_spine_create("./assets/windmill/windmill-pma.atlas", "./assets/windmill/windmill.json", 0.025f, "animation", pipeline);
+    xe_scene_node coin = xe_spine_create("./assets/coin/coin-pma.atlas", "./assets/coin/coin-pro.json", 0.05f, "animation", pipeline);
     xe_transform_translate(owl, -1.0f, -5.0f, 0.0f);
     xe_transform_translate(windmill, 0.0f, -10.0f, 0.0f);
     xe_transform_translate(coin, 18.0f, -13.0f, 0.0f);
@@ -135,7 +130,7 @@ int main(int argc, char **argv)
             .pos_z = -20.0f,
             .scale = 1.8f
         };
-        nodes[i] = xe_scene_create_drawable(&desc, tex_test[i]);
+        nodes[i] = xe_scene_create_drawable(&desc, tex_test[i], pipeline);
     }
     xe_transform_translate(nodes[0], 0.0f, 0.0f, 12.0f);
     xe_transform_set_scale(nodes[0], 10.f, 10.f, 1.0f);
@@ -151,7 +146,7 @@ int main(int argc, char **argv)
     elapsed = lu_time_elapsed(timer);
     platform.timers_data.scene_load = elapsed;
 
-    xe_nk_init(&platform);
+    xe_nk_init(&platform, pipeline);
 
     platform.timers_data.init_time = lu_time_elapsed(platform.begin_timestamp);
     deltasec = 0.016f;
@@ -203,8 +198,7 @@ int main(int argc, char **argv)
                 .blend_src = XE_BLEND_DISABLED,
                 .blend_dst = XE_BLEND_DISABLED,
                 .depth = XE_DEPTH_DISABLED,
-                .cull = XE_CULL_NONE,
-                .pipeline = xe_asset_pipeline_program(pipeline)
+                .cull = XE_CULL_NONE
             });
 
         xe_spine_animation_pass(deltasec);
@@ -215,8 +209,7 @@ int main(int argc, char **argv)
                 .blend_src = XE_BLEND_ONE,
                 .blend_dst = XE_BLEND_ONE_MINUS_SRC_ALPHA,
                 .depth = XE_DEPTH_UNSET,
-                .cull = XE_CULL_UNSET,
-                .pipeline = XE_PROGRAM_UNSET });
+                .cull = XE_CULL_UNSET });
         xe_spine_draw_pass();
 
         xe_nk_render();

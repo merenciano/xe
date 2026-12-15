@@ -1,6 +1,6 @@
-#include "xe_render.h"
-#include "xe_config.h"
-#include "xe_render_internal.h"
+#include <xe_render.h>
+#include <xe_config.h>
+#include <xe_render_internal.h>
 
 #include <llulu/lu_time.h>
 #include <llulu/lu_math.h>
@@ -72,8 +72,7 @@ typedef struct xe_gl_renderer {
     xe_vbuf drawlist;
 
     xe_draw_state curr_ops;
-    lu_rect curr_vp;
-    lu_color curr_bgcolor;
+    xe_program curr_program;
     xe_render_queue render_queue;
 } xe_gl_renderer;
 
@@ -292,9 +291,7 @@ xe_render_init(xe_renderconf *cfg)
     }
 
     glViewport(cfg->viewport.x, cfg->viewport.y, cfg->viewport.w, cfg->viewport.h);
-    g_r.curr_vp = cfg->viewport;
     glClearColor(0.0f, 0.0f, 0.4f, 1.0f);
-    g_r.curr_bgcolor = (lu_color){0.0f, 0.0f, 0.4f, 1.0f};
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glBlendEquation(GL_FUNC_ADD);
@@ -309,9 +306,9 @@ xe_render_init(xe_renderconf *cfg)
         .blend_src = XE_BLEND_ONE,
         .blend_dst = XE_BLEND_ONE_MINUS_SRC_ALPHA,
         .cull = XE_CULL_NONE,
-        .depth = XE_DEPTH_DISABLED,
-        .pipeline = XE_PROGRAM_UNSET
+        .depth = XE_DEPTH_DISABLED
     };
+    g_r.curr_program = XE_PROGRAM_UNSET;
 
 
     /* Persistent mapped buffers for vertices, indices uniforms and indirect draw commands. */
@@ -387,6 +384,7 @@ xe_render_pass_begin(lu_rect viewport, lu_color background,
         get_batch(0)->batch_size = 0;
         get_batch(0)->start_offset = g_r.drawlist.head;
         get_batch(0)->state = rq->batch[rq->batch_count - 1].state;
+        get_batch(0)->program = rq->batch[rq->batch_count - 1].program;
     }
 
     get_pass(0)->viewport = viewport;
@@ -397,6 +395,23 @@ xe_render_pass_begin(lu_rect viewport, lu_color background,
     get_pass(0)->first_batch = rq->batch_count;
 
     xe_render_sync();
+}
+
+static inline xe_draw_batch *
+xe__batch_cut(void)
+{
+    xe_draw_batch *curr = get_batch(0);
+    if (!curr->batch_size) {
+        return curr;
+    }
+
+    g_r.render_queue.batch_count++;
+    xe_draw_batch *next = get_batch(0);
+    next->batch_size = 0;
+    next->start_offset = g_r.drawlist.head;
+    next->state = curr->state;
+    next->program = curr->program;
+    return next;
 }
 
 void
@@ -416,27 +431,28 @@ xe_render_pass_change_state(xe_draw_state state)
         state.cull = curr->state.cull;
     }
 
-    if (state.pipeline == XE_PROGRAM_UNSET) {
-        state.pipeline = curr->state.pipeline;
-    }
-
     /* NO-OP if equal */
     if ((curr->state.blend_src == state.blend_src) && 
       (curr->state.blend_dst == state.blend_dst) && 
       (curr->state.cull == state.cull) && 
       !memcmp(&curr->state.clip, &state.clip, sizeof(state.clip)) && 
-      (curr->state.depth == state.depth) && 
-      (curr->state.pipeline == state.pipeline)) {
+      (curr->state.depth == state.depth)) {
         return;
     }
 
-    /* Only move to next batch if current has draws */
-    if (curr->batch_size) {
-        g_r.render_queue.batch_count++;
-        get_batch(0)->batch_size = 0;
+    xe__batch_cut()->state = state;
+}
+
+void
+xe_render_pass_program_change(xe_program program)
+{
+    lu_err_assert(program != XE_PROGRAM_UNSET && "A valid program is required before adding draws.");
+    xe_draw_batch *curr = get_batch(0);
+    if (curr->program == program) {
+        return;
     }
-    get_batch(0)->start_offset = g_r.drawlist.head;
-    get_batch(0)->state = state;
+
+    xe__batch_cut()->program = program;
 }
 
 void
@@ -532,6 +548,7 @@ xe_drawcmd_add(xe_mesh mesh, int draw_id)
 void
 xe_render_pass_add(const void *vert, size_t vert_size, const void *indices, size_t indices_size, const xe_material *material)
 {
+    lu_err_assert(get_batch(0)->program != XE_PROGRAM_UNSET && "A program must be set before adding draws.");
     xe_mesh mesh = xe_mesh_add(vert, vert_size, indices, indices_size);
     int draw_id = xe_material_add(material);
     bool draw_cmd_ret = xe_drawcmd_add(mesh, draw_id);
@@ -547,88 +564,6 @@ xe_render_draw(void)
             (get_batch(0)->start_offset +
             get_batch(0)->batch_size * sizeof(xe_drawcmd)));
 
-            #if 0
-    xe_render_queue *rq = &g_r.render_queue;
-    lu_rect vp = rq->pass[0].viewport;
-
-    if (vp.x != g_r.curr_vp.x ||
-        vp.y != g_r.curr_vp.y ||
-        vp.w != g_r.curr_vp.w ||
-        vp.h != g_r.curr_vp.h) {
-        glViewport(vp.x, vp.y, vp.w, vp.h);
-        g_r.curr_vp = vp;
-    }
-
-    xe_program pipeline = g_r.render_queue.batch[0].state.pipeline;
-    if (!(pipeline == XE_PROGRAM_UNSET || (pipeline == g_r.curr_ops.pipeline))) {
-        glUseProgram(pipeline);
-        g_r.curr_ops.pipeline = pipeline;
-    }
-
-    if (memcmp(&g_r.rpass.batches[0].state.clip, &g_r.curr_ops.clip, sizeof(g_r.rpass.batches[0].state.clip)) != 0) {
-        if ((g_r.rpass.batches[0].state.clip.x | g_r.rpass.batches[0].state.clip.y |
-            g_r.rpass.batches[0].state.clip.w | g_r.rpass.batches[0].state.clip.h) == 0) {
-            glDisable(GL_SCISSOR_TEST);
-        } else {
-            glEnable(GL_SCISSOR_TEST);
-            glScissor(g_r.render_queue.batch[0].state.clip.x, g_r.rpass.batches[0].state.clip.y, g_r.rpass.batches[0].state.clip.w, g_r.rpass.batches[0].state.clip.h);
-        }
-
-        g_r.curr_ops.clip = g_r.rpass.batches[0].state.clip;
-    }
-
-    if (!((g_r.rpass.batches[0].state.blend_src == XE_BLEND_UNSET || g_r.rpass.batches[0].state.blend_src == g_r.curr_ops.blend_src) &&
-            (g_r.rpass.batches[0].state.blend_dst == XE_BLEND_UNSET || g_r.rpass.batches[0].state.blend_dst == g_r.curr_ops.blend_dst))) {
-        if (g_r.rpass.batches[0].state.blend_src == XE_BLEND_DISABLED || g_r.rpass.batches[0].state.blend_dst == XE_BLEND_DISABLED) {
-            glDisable(GL_BLEND);
-            g_r.rpass.batches[0].state.blend_src = XE_BLEND_DISABLED;
-            g_r.rpass.batches[0].state.blend_dst = XE_BLEND_DISABLED;
-        } else {
-            glEnable(GL_BLEND);
-            glBlendFunc(xe__lut_gl_blend[g_r.rpass.batches[0].state.blend_src],
-                        xe__lut_gl_blend[g_r.rpass.batches[0].state.blend_dst]);
-        }
-
-        g_r.curr_ops.blend_src = g_r.rpass.batches[0].state.blend_src;
-        g_r.curr_ops.blend_dst = g_r.rpass.batches[0].state.blend_dst;
-    }
-
-    if (!(g_r.rpass.batches[0].state.cull == XE_CULL_UNSET || g_r.rpass.batches[0].state.cull == g_r.curr_ops.cull)) {
-        if (g_r.rpass.batches[0].state.cull == XE_CULL_NONE) {
-            glDisable(GL_CULL_FACE);
-        } else {
-            glEnable(GL_CULL_FACE);
-            glCullFace(xe__lut_gl_cull[g_r.rpass.batches[0].state.cull]);
-        }
-
-        g_r.curr_ops.cull = g_r.rpass.batches[0].state.cull;
-    }
-
-    if (!(g_r.rpass.batches[0].state.depth == XE_DEPTH_UNSET || g_r.rpass.batches[0].state.depth == g_r.curr_ops.depth)) {
-        if (g_r.rpass.batches[0].state.depth == XE_DEPTH_DISABLED) {
-            glDisable(GL_DEPTH_TEST);
-        } else {
-            glEnable(GL_DEPTH_TEST);
-            glDepthFunc(xe__lut_gl_depth_fn[g_r.rpass.batches[0].state.depth]);
-        }
-
-        g_r.curr_ops.depth = g_r.rpass.batches[0].state.depth;
-    }
-
-
-    if (g_r.rpass.bg_color.r != g_r.curr_bgcolor.r ||
-            g_r.rpass.bg_color.g != g_r.curr_bgcolor.g ||
-            g_r.rpass.bg_color.b != g_r.curr_bgcolor.b ||
-            g_r.rpass.bg_color.a != g_r.curr_bgcolor.a) {
-        glClearColor(g_r.rpass.bg_color.r, g_r.rpass.bg_color.g, g_r.rpass.bg_color.b, g_r.rpass.bg_color.a);
-        g_r.curr_bgcolor = g_r.rpass.bg_color;
-    }
-
-    glClear((g_r.rpass.clear_color   * GL_COLOR_BUFFER_BIT) |
-            (g_r.rpass.clear_depth   * GL_DEPTH_BUFFER_BIT) |
-            (g_r.rpass.clear_stencil * GL_STENCIL_BUFFER_BIT));
-
-            #endif
     xe_render_sync();
     memcpy((char*)g_r.uniforms.data + g_r.phase * sizeof(xe_shader_frame_data), view_projection.m, sizeof(view_projection));
     glBindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, g_r.uniforms.id, g_r.phase * sizeof(xe_shader_frame_data), sizeof(xe_shader_frame_data));
@@ -646,8 +581,6 @@ xe_render_draw(void)
             lu_rect vp = rp->viewport;
             glViewport(vp.x, vp.y, vp.w, vp.h);
             glClearColor(rp->bg_color.r, rp->bg_color.g, rp->bg_color.b, rp->bg_color.a);
-            g_r.curr_vp = vp; // TODO: delete g_r.curr_vp and curr_bgcolor
-            g_r.curr_bgcolor = rp->bg_color;
 
             glClear((rp->clear_color   * GL_COLOR_BUFFER_BIT) |
                     (rp->clear_depth   * GL_DEPTH_BUFFER_BIT) |
@@ -656,9 +589,9 @@ xe_render_draw(void)
             next_pass = g_r.render_queue.pass[pass].first_batch;
         }
 
-        if (!(draw->state.pipeline == XE_PROGRAM_UNSET || (draw->state.pipeline == g_r.curr_ops.pipeline))) {
-            glUseProgram(draw->state.pipeline);
-            g_r.curr_ops.pipeline = draw->state.pipeline;
+        if (draw->program != XE_PROGRAM_UNSET && draw->program != g_r.curr_program) {
+            glUseProgram(draw->program);
+            g_r.curr_program = draw->program;
         }
 
         if (memcmp(&draw->state.clip, &prev_ops.clip, sizeof(draw->state.clip)) != 0) {

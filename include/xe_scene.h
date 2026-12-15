@@ -17,7 +17,7 @@ typedef struct xe_scene_node_desc {
 } xe_scene_node_desc;
 
 xe_scene_node xe_scene_create_node(xe_scene_node_desc *desc);
-xe_scene_node xe_scene_create_drawable(xe_scene_node_desc *desc, xe_image img);
+xe_scene_node xe_scene_create_drawable(xe_scene_node_desc *desc, xe_image img, xe_pipeline pipeline);
 void xe_scene_drawable_draw_pass(void);
 void xe_scene_update_world(void);
 void xe_scene_register_node_update(xe_scene_node node, void *user_data, void (*update_fn)(xe_scene_node, void *));

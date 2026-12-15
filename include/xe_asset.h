@@ -2,6 +2,7 @@
 #define XE_ASSET_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 typedef unsigned int xe_handle;
 
@@ -36,7 +37,7 @@ enum {
 xe_image xe_image_load(const char *path, int tex_flags); // XE_IMG_ ... 
 xe_image xe_image_load_data(const void *pix_data, int w, int h, int c, int tex_flags); // XE_IMG_ ...
 
-xe_pipeline xe_asset_pipeline_load(const char *vert_path, const char *frag_path);
-
+xe_pipeline xe_pipeline_load(const char *vert_path, const char *frag_path);
+bool xe_pipeline_ready(xe_pipeline pipeline);
 
 #endif /* XE_ASSET_H */

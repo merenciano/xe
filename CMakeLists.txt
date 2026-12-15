@@ -15,14 +15,21 @@ target_sources(xe PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/xe_asset.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/xe_platform.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/xe_render.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/xe_render_internal.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/xe_scene_internal.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/xe_render_internal.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/xe_scene_internal.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/xe_platform_internal.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/xe_scene.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/xe_render.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/xe_platform.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/xe_asset.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/xe_config.h
 )
+
+if (WIN32)
+    target_sources(xe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/xe_platform_win32.c)
+else()
+    target_sources(xe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/xe_platform_posix.c)
+endif()
 
 target_include_directories(xe PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include

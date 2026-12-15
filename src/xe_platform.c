@@ -1,5 +1,6 @@
 #include "xe_platform.h"
 #include "xe_render.h"
+#include <xe_platform_internal.h>
 
 #include <llulu/lu_time.h>
 #include <llulu/lu_log.h>
@@ -10,17 +11,6 @@
 
 #include <stdarg.h>
 #include <stdio.h>
-#include <sys/stat.h>
-
-#ifdef _WIN32
-typedef struct _stat xe_stat_t;
-static int xe_stat(const char *path, xe_stat_t *st) { return _stat(path, st); }
-const char * const g_null_stream = "NUL";
-#else /* UNIX */
-typedef struct stat xe_stat_t;
-static int xe_stat(const char *path, xe_stat_t *st) { return stat(path, st); }
-const char * const g_null_stream = "/dev/null";
-#endif
 
 static const char *const XE_PLATFORM_NAME = "glfw3";
 static xe_platform *pl;
@@ -50,6 +40,7 @@ xe_platform_init(xe_platform *platform, xe_platform_config *config)
     lu_err_assert(!pl && platform);
     lu_err_assert(config);
     pl = platform;
+    xe__platform_set_cwd_to_executable_dir();
     if (pl->name == XE_PLATFORM_NAME) {
         lu_log("xep_init call ignored: platform already initialized.");
         return false; 
@@ -175,24 +166,6 @@ xe_log_ex(const char *tag, const char *file, int line, ...)
     vfprintf(pl->log_stream, fmt, args);
     fputc('\n', pl->log_stream);
     va_end(args);
-}
-
-int64_t
-xe_file_mtime(const char *path)
-{
-    xe_stat_t st;
-    int err = xe_stat(path, &st);
-    if (err == -1) {
-        lu_log_err("%s not found.\n", path);
-        return LU_ERR_FILE;
-    }
-
-    if (err == 22) {
-        lu_log_err("Invalid arg in stat call for file %s.\n", path);
-        return LU_ERR_BADARG;
-    }
-
-    return st.st_mtime;
 }
 
 bool

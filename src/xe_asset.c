@@ -1,7 +1,7 @@
 #include <xe_asset.h>
-#include "xe_scene_internal.h"
-#include "xe_render.h"
-#include "xe_platform.h"
+#include <xe_scene_internal.h>
+#include <xe_render.h>
+#include <xe_platform.h>
 
 #include <llulu/lu_log.h>
 #include <llulu/lu_error.h>
@@ -155,7 +155,7 @@ xe_image_load(const char *path, int tex_flags)
 }
 
 xe_pipeline
-xe_asset_pipeline_load(const char *vert_path, const char *frag_path)
+xe_pipeline_load(const char *vert_path, const char *frag_path)
 {
     xe_pipeline hnd = {.id = XE_MAX_PIPELINES};
     xe_asset_pipeline *pip = NULL;
@@ -213,7 +213,9 @@ xe_asset_pipeline_load(const char *vert_path, const char *frag_path)
     return hnd;
 
 asset_failed:
-    pip->asset.state = XE_ASSET_FAILED;
+    if (pip) {
+        pip->asset.state = XE_ASSET_FAILED;
+    }
     return hnd;
 }
 
@@ -222,11 +224,22 @@ xe_asset_pipeline_data(xe_pipeline pipeline)
 {
     int idx = xe_handle_index(pipeline.id);
     int ver = xe_handle_version(pipeline.id);
+    if (idx >= XE_MAX_PIPELINES) {
+        return NULL;
+    }
     return g_assets.pipelines[idx].asset.version == ver ? g_assets.pipelines + idx : NULL;
 }
 
 xe_program
 xe_asset_pipeline_program(xe_pipeline pipeline)
 {
-    return xe_asset_pipeline_data(pipeline)->id;
+    const xe_asset_pipeline *pip = xe_asset_pipeline_data(pipeline);
+    return pip ? pip->id : XE_PROGRAM_UNSET;
+}
+
+bool
+xe_pipeline_ready(xe_pipeline pipeline)
+{
+    const xe_asset_pipeline *pip = xe_asset_pipeline_data(pipeline);
+    return pip && pip->asset.state == XE_ASSET_COMMITED;
 }

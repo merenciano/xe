@@ -4,9 +4,9 @@
 
 #include <xe_scene.h>
 #include <xe_platform.h>
-#include <../src/xe_scene_internal.h>
+#include <xe_scene_internal.h>
 #include <xe_render.h>
-#include <../src/xe_render_internal.h>
+#include <xe_render_internal.h>
 #include <llulu/lu_defs.h>
 #include <llulu/lu_error.h>
 #include <llulu/lu_math.h>
@@ -22,6 +22,7 @@ enum {
 
 typedef struct xe_nuklear {
     const xe_platform *plat;
+    xe_pipeline pipeline;
     struct nk_font_atlas atlas;
     struct nk_draw_null_texture tex_null;
     struct nk_context ctx;
@@ -50,10 +51,11 @@ static void
 xe_nk_arena_free(nk_handle h, void *p) { }
 
 void
-xe_nk_init(const xe_platform *plat)
+xe_nk_init(const xe_platform *plat, xe_pipeline pipeline)
 {
     lu_err_assert(!g_nuk.plat && "Nuklear state should be uninitialized");
     g_nuk.plat = plat;
+    g_nuk.pipeline = pipeline;
 
     /* Using the memory arena for font atlas creation before passing to nk_context */
     size_t arena_offset = 0;
@@ -66,7 +68,7 @@ xe_nk_init(const xe_platform *plat)
     nk_font_atlas_init(&g_nuk.atlas, &alloc);
     nk_font_atlas_begin(&g_nuk.atlas);
     struct nk_font *karla = nk_font_atlas_add_from_file(
-        &g_nuk.atlas, "./assets/fonts/Karla-Regular.ttf", XE_NK_FONT_SIZE, 0);
+        &g_nuk.atlas, "./assets/builtin/fonts/Karla-Regular.ttf", XE_NK_FONT_SIZE, 0);
     int w, h;
     const void *img_data = nk_font_atlas_bake(&g_nuk.atlas, &w, &h, NK_FONT_ATLAS_RGBA32);
     lu_err_assert(img_data);
@@ -165,6 +167,11 @@ xe_nk_render(void)
     lu_mat4 ui_vp;
     xe__nk_get_transform(&ui_vp);
     int first_index = mesh.first_idx;
+
+    const xe_program program = xe_asset_pipeline_program(g_nuk.pipeline);
+    lu_err_assert(program != XE_PROGRAM_UNSET && "Nuklear pipeline is not ready.");
+    xe_render_pass_program_change(program);
+
     const struct nk_draw_command *cmd = NULL;
     nk_draw_foreach(cmd, &g_nuk.ctx, &cmd_buf) {
         if (!cmd->elem_count) {

@@ -11,8 +11,11 @@
 #define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
 #define NK_INCLUDE_FONT_BAKING
 
+#include <stdbool.h>
+#include <xe_asset.h>
+
 struct xe_platform;
-void xe_nk_init(const struct xe_platform *plat);
+void xe_nk_init(const struct xe_platform *plat, xe_pipeline pipeline);
 struct nk_context *xe_nk_new_frame(void);
 void xe_nk_render(void);
 void xe_nk_shutdown(void);

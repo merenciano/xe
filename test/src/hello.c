@@ -1,8 +1,6 @@
 
 #include <xe_render.h>
 #include <xe_platform.h>
-#include <xe_asset.h>
-#include <../src/xe_scene_internal.h>
 #include <llulu/lu_defs.h>
 #include <llulu/lu_math.h>
 #include <stb/stb_image.h>
@@ -51,25 +49,37 @@ int main()
 
     if (!xe_render_init(&(xe_renderconf) {
             .gl_loader = g_platform.gl_loader,
-            .vert_shader_path = "./assets/vert.glsl",
-            .frag_shader_path = "./assets/frag.glsl",
-                .default_draw_state = {
-                    .blend_src = XE_BLEND_ONE, .blend_dst = XE_BLEND_ONE_MINUS_SRC_ALPHA, .clip = {0,0,0,0},
-                    .cull = XE_CULL_BACK, .depth = XE_DEPTH_LESS, .pipeline = 0
-            },
-            .background_color = { .r = 0.02f, .g = 0.01f, .b = 0.04f, .a = 1.0f },
             .viewport = { .x = 0, .y = 0, g_platform.viewport_w, g_platform.viewport_h }
         })) {
         printf("Can not init graphics module.\n");
         return 1;
     }
 
-    if (!load_texture_from_path((xe_tex*) & (QUAD_MATERIAL.data.generic.albedo_idx), "./assets/default.png")) {
+    if (!load_texture_from_path((xe_tex*) & (QUAD_MATERIAL.data.generic.albedo_idx), "./assets/builtin/default.png")) {
         printf("Can not load default texture\n");
         return 1;
     }
     
-    xe_pipeline pipe = xe_asset_pipeline_load("./assets/vert.glsl", "./assets/frag.glsl");
+    char vert_src[XE_MAX_SHADER_SOURCE_LEN];
+    char frag_src[XE_MAX_SHADER_SOURCE_LEN];
+    size_t vert_len = 0;
+    size_t frag_len = 0;
+    if (!xe_file_read("./assets/builtin/vert.glsl", vert_src, sizeof(vert_src), &vert_len) ||
+        !xe_file_read("./assets/builtin/frag.glsl", frag_src, sizeof(frag_src), &frag_len)) {
+        printf("Can not read shader sources\n");
+        return 1;
+    }
+
+    xe_program program = xe_render_pipeline_alloc();
+    if (!program || !xe_render_pipeline_load(program, (xe_shader_sources){
+            .vert_src = vert_src,
+            .vert_len = vert_len,
+            .frag_src = frag_src,
+            .frag_len = frag_len
+        })) {
+        printf("Can not create pipeline\n");
+        return 1;
+    }
 
     xe_platform_update();
     while (!g_platform.close) {
@@ -83,9 +93,9 @@ int main()
                 .blend_dst = XE_BLEND_DISABLED,
                 .cull = XE_CULL_NONE,
                 .depth = XE_DEPTH_DISABLED,
-                .clip = {0,0,0,0},
-                .pipeline = xe_asset_pipeline_program(pipe)
+                .clip = {0,0,0,0}
         });
+        xe_render_pass_program_change(program);
         xe_render_pass_add(QUAD_VERTICES, sizeof(QUAD_VERTICES),
                     QUAD_INDICES, sizeof(QUAD_INDICES),
                     &QUAD_MATERIAL);

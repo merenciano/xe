@@ -1,6 +1,6 @@
 #include "xe_spine.h"
 #include "xe_render.h"
-#include "../src/xe_scene_internal.h"
+#include <xe_scene_internal.h>
 
 #include <xe_platform.h>
 
@@ -18,6 +18,7 @@ enum {
 struct xe_res_spine {
     struct xe_asset asset;
     xe_scene_node node;
+    xe_pipeline pipeline;
     spSkeleton *skel;
     spAnimationState *anim;
 };
@@ -101,7 +102,6 @@ xe_spine_draw(lu_mat4 *tr, void *draw_ctx)
 
     current_batch.material.data.generic.model = *tr;
     current_batch.material.data.generic.darkcolor = LU_VEC(0.0f, 0.0f, 0.0f, 1.0f);
-    current_batch.material.program = XE_PROGRAM_UNSET;
     current_batch.vtx_count = 0;
     current_batch.idx_count = 0;
 
@@ -262,8 +262,27 @@ xe_spine_draw(lu_mat4 *tr, void *draw_ctx)
 void
 xe_spine_draw_pass(void)
 {
+    int first = -1;
     for (int i = 0; i < XE_MAX_SPINES; ++i) {
         if (g_spines[i].asset.state == XE_ASSET_COMMITED) {
+            first = i;
+            break;
+        }
+    }
+
+    if (first < 0) {
+        return;
+    }
+
+    const xe_pipeline pipeline = g_spines[first].pipeline;
+    const xe_program program = xe_asset_pipeline_program(pipeline);
+    lu_err_assert(program != XE_PROGRAM_UNSET && "Spine pipeline is not ready.");
+    xe_render_pass_program_change(program);
+
+    for (int i = 0; i < XE_MAX_SPINES; ++i) {
+        if (g_spines[i].asset.state == XE_ASSET_COMMITED) {
+            lu_err_assert(g_spines[i].pipeline.id == pipeline.id &&
+                          "All spines in a pass must share the same pipeline.");
             xe_spine_draw((lu_mat4*)xe_transform_get_global(g_spines[i].node), &g_spines[i]);
         }
     }
@@ -352,12 +371,12 @@ xe_spine_load(struct xe_res_spine *sp, const char *atlas, const char *skel_json,
 }
 
 xe_scene_node
-xe_spine_create(const char *atlas, const char *skel_json, float scale, const char *idle_ani)
+xe_spine_create(const char *atlas, const char *skel_json, float scale, const char *idle_ani, xe_pipeline pipeline)
 {
     struct xe_res_spine *sp = NULL;
     for (int i = 0; i < XE_MAX_SPINES; ++i) {
-        sp = &g_spines[i];
-        if (sp->asset.state == XE_ASSET_FREE) {
+        if (g_spines[i].asset.state == XE_ASSET_FREE) {
+            sp = &g_spines[i];
             sp->asset.state = XE_ASSET_EMPTY;
             break;
         }
@@ -367,6 +386,8 @@ xe_spine_create(const char *atlas, const char *skel_json, float scale, const cha
         lu_log_err("Could not create a new spine.");
         return (xe_scene_node){-1};
     }
+
+    sp->pipeline = pipeline;
 
     struct xe_scene_node_desc desc = {
         .pos_x = 0.0f,
